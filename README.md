@@ -83,6 +83,7 @@ export PATH="$HOME/.local/devspace/npm-global/bin:$PATH"
 cargo run -- check
 cargo run -- plan
 cargo run -- inventory
+cargo run -- rsync-plan user@vps:/home/user
 ```
 
 With Nix:
@@ -100,7 +101,8 @@ cargo run -- plan
 4. Run `nix develop`.
 5. Run `cargo run -- plan`.
 6. Manually try the printed npm install command.
-7. Decide which listed dirs should be copied.
+7. Generate rsync dry-run commands with `cargo run -- rsync-plan user@vps:/home/user`.
+8. Review commands before removing `--dry-run`.
 
 ## Docs
 

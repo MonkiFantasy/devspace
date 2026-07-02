@@ -52,3 +52,22 @@ Later, service profiles can describe:
 - config paths
 - secret paths
 - whether enabling is safe
+
+## Rsync command generation
+
+The first demo does not execute rsync automatically.
+
+Generate dry-run commands from app profiles:
+
+```bash
+cargo run -- rsync-plan user@vps:/home/user
+```
+
+Example output:
+
+```bash
+rsync -avh --dry-run ~/.vimrc user@vps:/home/user/.vimrc
+rsync -avh --dry-run ~/.vim user@vps:/home/user/.vim
+```
+
+Review every command before removing `--dry-run`.

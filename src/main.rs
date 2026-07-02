@@ -53,6 +53,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         "init" => init_workspace()?,
         "check" => check_workspace()?,
         "plan" => plan_workspace()?,
+        "rsync-plan" => {
+            let target = env::args()
+                .nth(2)
+                .ok_or("usage: devspace rsync-plan user@host:/target/base")?;
+            rsync_plan(&target)?;
+        }
         "inventory" => inventory_environment(),
         "help" | "--help" | "-h" => print_help(),
         unknown => {
@@ -166,6 +172,56 @@ fn package_with_optional_version(package: &str, version: Option<&str>) -> String
     }
 }
 
+fn rsync_plan(target_base: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let workspace = load_workspace()?;
+
+    println!("devspace rsync plan");
+    println!("workspace: {}", workspace.name);
+    println!("target base: {target_base}");
+    println!();
+    println!("commands:");
+
+    for app_path in &workspace.apps {
+        let app = load_app_profile(app_path)?;
+        println!("  # {} ({app_path})", app.app.name);
+        for source in &app.dirs.paths {
+            let target = rsync_target(target_base, source);
+            println!(
+                "  rsync -avh --dry-run {} {}",
+                shell_quote(source),
+                shell_quote(&target)
+            );
+        }
+        println!();
+    }
+
+    println!(
+        "note: generated commands use --dry-run. Remove --dry-run only after reviewing paths."
+    );
+    Ok(())
+}
+
+fn rsync_target(target_base: &str, source: &str) -> String {
+    let relative = source
+        .strip_prefix("~/")
+        .or_else(|| source.strip_prefix("$HOME/"))
+        .or_else(|| source.strip_prefix('/'))
+        .unwrap_or(source);
+
+    format!("{}/{}", target_base.trim_end_matches('/'), relative)
+}
+
+fn shell_quote(value: &str) -> String {
+    if value
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | ':' | '@' | '~'))
+    {
+        value.to_string()
+    } else {
+        format!("'{}'", value.replace('\'', "'\\''"))
+    }
+}
+
 fn inventory_environment() {
     println!("devspace inventory \u{2014} read-only discovery");
     println!();
@@ -269,5 +325,7 @@ fn print_help() {
     println!("  devspace init       create workspace.toml from template");
     println!("  devspace check      validate workspace and app configs");
     println!("  devspace plan       print a dry-run migration/rebuild plan");
+    println!("  devspace rsync-plan user@host:/base");
+    println!("                      print rsync --dry-run commands for app dirs");
     println!("  devspace inventory  inspect current environment without changing it");
 }
