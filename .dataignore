@@ -1,0 +1,16 @@
+# Mutable-data selection rules for migration/backup.
+# Think of this as the data-side equivalent of .gitignore.
+
+# Never migrate secrets unless you have a separate encrypted secret flow.
+.env
+.env.*
+**/*token*
+**/*secret*
+**/*credential*
+
+# Skip caches/build outputs.
+.cache/
+target/
+node_modules/
+result
+.direnv/
