@@ -1,3 +1,4 @@
+use serde::Deserialize;
 use std::env;
 use std::fs;
 use std::io;
@@ -6,6 +7,37 @@ use std::process::Command;
 
 const WORKSPACE_FILE: &str = "workspace.toml";
 const WORKSPACE_TEMPLATE: &str = include_str!("../templates/workspace.toml");
+const NPM_PREFIX: &str = "$HOME/.local/devspace/npm-global";
+
+#[derive(Debug, Deserialize)]
+struct WorkspaceConfig {
+    name: String,
+    apps: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AppProfile {
+    app: AppInfo,
+    install: InstallInfo,
+    dirs: DirInfo,
+}
+
+#[derive(Debug, Deserialize)]
+struct AppInfo {
+    name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct InstallInfo {
+    method: String,
+    package: String,
+    version: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DirInfo {
+    paths: Vec<String>,
+}
 
 fn main() {
     if let Err(err) = run() {
@@ -44,53 +76,94 @@ fn init_workspace() -> io::Result<()> {
     Ok(())
 }
 
-fn check_workspace() -> io::Result<()> {
-    let config = fs::read_to_string(WORKSPACE_FILE)?;
+fn check_workspace() -> Result<(), Box<dyn std::error::Error>> {
+    let workspace = load_workspace()?;
 
-    let required_sections = [
-        "[workspace]",
-        "[tools]",
-        "[npm.global]",
-        "[data.safe]",
-        "[data.rebuildable]",
-        "[data.sensitive]",
-        "[services.systemd]",
-    ];
-    let mut missing = Vec::new();
+    println!("ok: loaded workspace `{}`", workspace.name);
+    println!("apps:");
 
-    for section in required_sections {
-        if !config.contains(section) {
-            missing.push(section);
-        }
-    }
-
-    if missing.is_empty() {
-        println!("ok: {WORKSPACE_FILE} has the expected demo sections");
-    } else {
-        println!("warning: {WORKSPACE_FILE} is missing sections:");
-        for section in missing {
-            println!("  - {section}");
-        }
+    for app_path in &workspace.apps {
+        let app = load_app_profile(app_path)?;
+        println!(
+            "  - {} ({}, {})",
+            app.app.name, app.install.method, app.install.package
+        );
     }
 
     Ok(())
 }
 
-fn plan_workspace() -> io::Result<()> {
-    let _config = fs::read_to_string(WORKSPACE_FILE)?;
+fn plan_workspace() -> Result<(), Box<dyn std::error::Error>> {
+    let workspace = load_workspace()?;
 
-    println!("demo plan:");
-    println!("  1. read {WORKSPACE_FILE}");
-    println!("  2. enter flake dev shell with: nix develop");
-    println!("  3. install declared global npm CLIs from package/version list");
-    println!("  4. migrate safe data paths only");
-    println!("  5. clone rebuildable project repositories from URL list");
-    println!("  6. review systemd services before enabling them in the target environment");
-    println!("  7. skip sensitive paths unless an explicit encrypted secret flow exists");
+    println!("devspace demo plan");
+    println!("workspace: {}", workspace.name);
     println!();
-    println!("note: this first version is dry-run only; it does not copy, install, enable, or delete anything.");
+
+    println!("environment:");
+    println!("  - enter flake shell: nix develop");
+    println!("  - npm global prefix: {NPM_PREFIX}");
+    println!("  - add to PATH: export PATH=\"$HOME/.local/devspace/npm-global/bin:$PATH\"");
+    println!();
+
+    println!("apps:");
+    for app_path in &workspace.apps {
+        let app = load_app_profile(app_path)?;
+        print_app_plan(app_path, &app);
+    }
+
+    println!("note: dry-run only; this does not install, copy, enable, or delete anything.");
 
     Ok(())
+}
+
+fn load_workspace() -> Result<WorkspaceConfig, Box<dyn std::error::Error>> {
+    let config = fs::read_to_string(WORKSPACE_FILE)?;
+    let workspace = toml::from_str(&config)?;
+    Ok(workspace)
+}
+
+fn load_app_profile(path: &str) -> Result<AppProfile, Box<dyn std::error::Error>> {
+    let config = fs::read_to_string(path)?;
+    let app = toml::from_str(&config)?;
+    Ok(app)
+}
+
+fn print_app_plan(path: &str, app: &AppProfile) {
+    println!("  - {}", app.app.name);
+    println!("    config: {path}");
+
+    match app.install.method.as_str() {
+        "npm-global" => {
+            let package =
+                package_with_optional_version(&app.install.package, app.install.version.as_deref());
+            println!("    install: npm install -g --prefix {NPM_PREFIX} {package}");
+        }
+        "system-package" => {
+            println!(
+                "    install: provide `{}` from flake/system package",
+                app.install.package
+            );
+        }
+        other => {
+            println!(
+                "    install: unsupported method `{other}` for `{}`",
+                app.install.package
+            );
+        }
+    }
+
+    println!("    dirs to review:");
+    for path in &app.dirs.paths {
+        println!("      - {path}");
+    }
+}
+
+fn package_with_optional_version(package: &str, version: Option<&str>) -> String {
+    match version {
+        Some(version) if !version.trim().is_empty() => format!("{package}@{version}"),
+        _ => package.to_string(),
+    }
 }
 
 fn inventory_environment() {
@@ -144,7 +217,9 @@ fn inventory_environment() {
         println!("  - {path}");
     }
 
-    println!("\nnext: copy interesting lines into workspace.toml, then run `devspace plan`.");
+    println!(
+        "\nnext: copy interesting lines into workspace.toml/apps/*.toml, then run `devspace plan`."
+    );
 }
 
 fn print_tool_path(tool: &str) {
@@ -192,7 +267,7 @@ fn print_help() {
     println!();
     println!("usage:");
     println!("  devspace init       create workspace.toml from template");
-    println!("  devspace check      check required config sections");
+    println!("  devspace check      validate workspace and app configs");
     println!("  devspace plan       print a dry-run migration/rebuild plan");
     println!("  devspace inventory  inspect current environment without changing it");
 }

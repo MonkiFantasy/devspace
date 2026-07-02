@@ -1,0 +1,15 @@
+# Minimal app profile.
+# Required: name, install method, directories.
+
+[app]
+name = "vim"
+
+[install]
+method = "system-package"
+package = "vim"
+
+[dirs]
+paths = [
+  "~/.vimrc",
+  "~/.vim",
+]

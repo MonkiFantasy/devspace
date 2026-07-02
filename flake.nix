@@ -14,13 +14,18 @@
       {
         devShells.default = pkgs.mkShell {
           packages = with pkgs; [
+            # Route A: Nix provides the base runtime/tools.
+            # App-level npm CLIs stay in apps/*.toml for this demo.
             cargo
             rustc
             rustfmt
             clippy
             git
             vim
-            cloudflared
+            nodejs_22
+            fastfetch
+            # cloudflared can be enabled after checking package availability on the target VPS.
+            # cloudflared
           ];
 
           shellHook = ''

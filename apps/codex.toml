@@ -1,0 +1,22 @@
+# Minimal app profile.
+# Required: name, install method, directories.
+
+[app]
+name = "codex"
+
+[install]
+method = "npm-global"
+package = "@openai/codex"
+version = "0.142.5"
+
+[dirs]
+# Data/config candidates for migration review.
+# Keep sensitive auth state here for now; the migrator should ask before copying.
+paths = [
+  "~/.codex",
+]
+
+# Optional fields can be added later, for example:
+# sensitive = true
+# check = "codex --version"
+# notes = "Prefer reinstalling the package and re-login if auth migration is unclear."

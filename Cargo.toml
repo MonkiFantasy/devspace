@@ -5,3 +5,5 @@ edition = "2021"
 description = "Reproducible environment + portable data migration demo"
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
