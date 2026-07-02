@@ -104,6 +104,7 @@ target/
 ```bash
 cargo run -- check
 cargo run -- plan
+cargo run -- install-plan
 cargo run -- inventory
 cargo run -- rsync-plan --ssh-port 2222 user@vps:/home/user
 ```
@@ -122,7 +123,7 @@ cargo run -- plan
 3. Install Nix on the VPS if needed.
 4. Run `nix develop`.
 5. Run `cargo run -- plan`.
-6. Manually try the printed npm install command.
+6. Run `cargo run -- install-plan` and manually try the printed npm install command.
 7. Generate rsync dry-run commands with `cargo run -- rsync-plan --ssh-port 2222 user@vps:/home/user`.
 8. Review commands before removing `--dry-run`.
 

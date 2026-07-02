@@ -35,6 +35,22 @@ The dry-run plan prints an install command like:
 npm install -g --prefix "$HOME/.local/devspace/npm-global" @openai/codex@0.142.5
 ```
 
+## Install command generation
+
+On the target environment, generate install commands from app profiles:
+
+```bash
+cargo run -- install-plan
+```
+
+For `npm-global` apps, this prints commands such as:
+
+```bash
+npm install -g --prefix "$HOME/.local/devspace/npm-global" @openai/codex@0.142.5
+```
+
+`system-package` and `none` are skipped because they are handled by flakes/system setup or need no install.
+
 ## Data directories
 
 `dirs.paths` means "review these paths", not "blindly copy these paths".

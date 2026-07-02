@@ -55,6 +55,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         "init" => init_workspace()?,
         "check" => check_workspace()?,
         "plan" => plan_workspace()?,
+        "install-plan" => install_plan()?,
         "rsync-plan" => {
             let options = parse_rsync_plan_args(env::args().skip(2))?;
             rsync_plan(&options)?;
@@ -133,6 +134,49 @@ fn load_app_profile(path: &str) -> Result<AppProfile, Box<dyn std::error::Error>
     let config = fs::read_to_string(path)?;
     let app = toml::from_str(&config)?;
     Ok(app)
+}
+
+fn install_plan() -> Result<(), Box<dyn std::error::Error>> {
+    let workspace = load_workspace()?;
+
+    println!("devspace install plan");
+    println!("workspace: {}", workspace.name);
+    println!();
+    println!("commands:");
+    println!("  mkdir -p $HOME/.local/devspace/npm-global");
+    println!("  export PATH=\"$HOME/.local/devspace/npm-global/bin:$PATH\"");
+
+    for app_path in &workspace.apps {
+        let app = load_app_profile(app_path)?;
+        match install_command(&app) {
+            Some(command) => {
+                println!();
+                println!("  # {} ({app_path})", app.app.name);
+                println!("  {command}");
+            }
+            None => {
+                println!();
+                println!("  # {} ({app_path})", app.app.name);
+                println!("  # no install command for method `{}`", app.install.method);
+            }
+        }
+    }
+
+    println!();
+    println!("note: dry-run only; copy commands manually after review.");
+    Ok(())
+}
+
+fn install_command(app: &AppProfile) -> Option<String> {
+    match app.install.method.as_str() {
+        "npm-global" => {
+            let package =
+                package_with_optional_version(&app.install.package, app.install.version.as_deref());
+            Some(format!("npm install -g --prefix {NPM_PREFIX} {package}"))
+        }
+        "system-package" | "none" => None,
+        _ => None,
+    }
 }
 
 fn print_app_plan(path: &str, app: &AppProfile) {
@@ -413,6 +457,8 @@ fn print_help() {
     println!("  devspace init       create workspace.toml from template");
     println!("  devspace check      validate workspace and app configs");
     println!("  devspace plan       print a dry-run migration/rebuild plan");
+    println!("  devspace install-plan");
+    println!("                      print install commands for app configs");
     println!("  devspace rsync-plan [--ssh-port PORT] user@host:/base");
     println!("                      print rsync --dry-run commands for app dirs");
     println!("  devspace inventory  inspect current environment without changing it");
