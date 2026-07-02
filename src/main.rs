@@ -54,10 +54,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         "check" => check_workspace()?,
         "plan" => plan_workspace()?,
         "rsync-plan" => {
-            let target = env::args()
-                .nth(2)
-                .ok_or("usage: devspace rsync-plan user@host:/target/base")?;
-            rsync_plan(&target)?;
+            let options = parse_rsync_plan_args(env::args().skip(2))?;
+            rsync_plan(&options)?;
         }
         "inventory" => inventory_environment(),
         "help" | "--help" | "-h" => print_help(),
@@ -172,12 +170,60 @@ fn package_with_optional_version(package: &str, version: Option<&str>) -> String
     }
 }
 
-fn rsync_plan(target_base: &str) -> Result<(), Box<dyn std::error::Error>> {
+struct RsyncPlanOptions {
+    target_base: String,
+    ssh_port: Option<u16>,
+}
+
+fn parse_rsync_plan_args(
+    args: impl Iterator<Item = String>,
+) -> Result<RsyncPlanOptions, Box<dyn std::error::Error>> {
+    let mut ssh_port = None;
+    let mut target_base = None;
+    let mut args = args.peekable();
+
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--ssh-port" => {
+                let port = args
+                    .next()
+                    .ok_or("missing value after --ssh-port")?
+                    .parse::<u16>()?;
+                ssh_port = Some(port);
+            }
+            "--help" | "-h" => {
+                return Err(
+                    "usage: devspace rsync-plan [--ssh-port PORT] user@host:/target/base".into(),
+                );
+            }
+            value if value.starts_with('-') => {
+                return Err(format!("unknown rsync-plan option: {value}").into());
+            }
+            value => {
+                if target_base.is_some() {
+                    return Err("rsync-plan accepts only one target base".into());
+                }
+                target_base = Some(value.to_string());
+            }
+        }
+    }
+
+    Ok(RsyncPlanOptions {
+        target_base: target_base
+            .ok_or("usage: devspace rsync-plan [--ssh-port PORT] user@host:/target/base")?,
+        ssh_port,
+    })
+}
+
+fn rsync_plan(options: &RsyncPlanOptions) -> Result<(), Box<dyn std::error::Error>> {
     let workspace = load_workspace()?;
 
     println!("devspace rsync plan");
     println!("workspace: {}", workspace.name);
-    println!("target base: {target_base}");
+    println!("target base: {}", options.target_base);
+    if let Some(port) = options.ssh_port {
+        println!("ssh port: {port}");
+    }
     println!();
     println!("commands:");
 
@@ -185,12 +231,8 @@ fn rsync_plan(target_base: &str) -> Result<(), Box<dyn std::error::Error>> {
         let app = load_app_profile(app_path)?;
         println!("  # {} ({app_path})", app.app.name);
         for source in &app.dirs.paths {
-            let target = rsync_target(target_base, source);
-            println!(
-                "  rsync -avh --dry-run {} {}",
-                shell_quote(source),
-                shell_quote(&target)
-            );
+            let target = rsync_target(&options.target_base, source);
+            println!("  {}", rsync_command(source, &target, options.ssh_port));
         }
         println!();
     }
@@ -199,6 +241,22 @@ fn rsync_plan(target_base: &str) -> Result<(), Box<dyn std::error::Error>> {
         "note: generated commands use --dry-run. Remove --dry-run only after reviewing paths."
     );
     Ok(())
+}
+
+fn rsync_command(source: &str, target: &str, ssh_port: Option<u16>) -> String {
+    match ssh_port {
+        Some(port) => format!(
+            "rsync -avh --dry-run -e {} {} {}",
+            shell_quote(&format!("ssh -p {port}")),
+            shell_quote(source),
+            shell_quote(target)
+        ),
+        None => format!(
+            "rsync -avh --dry-run {} {}",
+            shell_quote(source),
+            shell_quote(target)
+        ),
+    }
 }
 
 fn rsync_target(target_base: &str, source: &str) -> String {
@@ -325,7 +383,7 @@ fn print_help() {
     println!("  devspace init       create workspace.toml from template");
     println!("  devspace check      validate workspace and app configs");
     println!("  devspace plan       print a dry-run migration/rebuild plan");
-    println!("  devspace rsync-plan user@host:/base");
+    println!("  devspace rsync-plan [--ssh-port PORT] user@host:/base");
     println!("                      print rsync --dry-run commands for app dirs");
     println!("  devspace inventory  inspect current environment without changing it");
 }

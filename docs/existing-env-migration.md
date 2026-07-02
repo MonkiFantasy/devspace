@@ -60,7 +60,7 @@ The first demo does not execute rsync automatically.
 Generate dry-run commands from app profiles:
 
 ```bash
-cargo run -- rsync-plan user@vps:/home/user
+cargo run -- rsync-plan --ssh-port 2222 user@vps:/home/user
 ```
 
 Example output:
