@@ -1,0 +1,75 @@
+# devspace demo config
+# This file describes the portable project intent.
+# flake.nix describes the reproducible tool environment.
+
+[workspace]
+name = "ai-agent-devspace"
+description = "AI-agent development workspace: reproducible environment, portable data, isolated user context"
+
+[sandbox]
+# First demo target: existing Linux userspace/container such as droidspaces.
+# Later targets could be containers, systemd-nspawn, bubblewrap, Firecracker, etc.
+target = "droidspaces"
+
+[tools]
+# These are desired base tools. flake.nix should provide the ones available in nixpkgs.
+git = true
+vim = true
+rust = true
+node = true
+npm = true
+cloudflared = true
+
+[npm.global]
+# Existing non-flake environments can be imported by recording global npm CLIs here.
+# The first implementation should reinstall these from package names/versions,
+# not copy /usr/local/lib across machines.
+packages = [
+  "@anthropic-ai/claude-code@2.1.191",
+  "@google/gemini-cli@0.47.0",
+  "@mimo-ai/cli@0.1.3",
+  "@openai/codex@0.142.5",
+  "@twsxtd/hapi@0.20.2",
+  "ccusage@20.0.14",
+  "opencode-ai@1.17.11",
+]
+
+[data.safe]
+# Normal config/data that may be copied between Linux environments.
+paths = [
+  "~/.vimrc",
+  "~/.vim",
+  "~/.npmrc",
+]
+
+[data.rebuildable]
+# Projects are better rebuilt by cloning repos than by copying an entire ~/projects tree.
+git_repos = [
+  # "git@github.com:you/example.git",
+]
+
+[data.sensitive]
+# Do not migrate with the normal flow. Use an explicit encrypted/secrets process later.
+paths = [
+  "~/.ssh",
+  "~/.gnupg",
+  "~/.cloudflared",
+]
+
+[data.exclude]
+# Usually not portable; rebuild on demand.
+paths = [
+  "~/.cache",
+  "target",
+  "node_modules",
+  ".direnv",
+]
+
+[services.systemd]
+# Services should be discovered, reviewed, and recreated from unit/config files.
+# Do not blindly enable every service from the source machine.
+review = [
+  "cloudflared.service",
+  "hapi-hub.service",
+  "hapi-runner.service",
+]

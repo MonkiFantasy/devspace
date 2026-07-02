@@ -1,0 +1,7 @@
+[package]
+name = "devspace"
+version = "0.1.0"
+edition = "2021"
+description = "Reproducible environment + portable data migration demo"
+
+[dependencies]
