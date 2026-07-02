@@ -6,4 +6,10 @@ apps = [
   "apps/devspace.toml",
   "apps/vim.toml",
   "apps/codex.toml",
+  "apps/claude-code.toml",
+  "apps/gemini-cli.toml",
+  "apps/mimo-ai-cli.toml",
+  "apps/hapi.toml",
+  "apps/ccusage.toml",
+  "apps/opencode-ai.toml",
 ]

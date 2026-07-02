@@ -10,6 +10,28 @@ First demo flow:
 4. Reinstall app-level CLIs from app profiles.
 5. Review app directories before copying data.
 
+## Generate app TOML from npm global packages
+
+The first writable import command is:
+
+```bash
+cargo run -- import-npm-global
+```
+
+It reads:
+
+```bash
+npm -g list --depth=0 --json
+```
+
+Then it:
+
+- creates missing `apps/*.toml` files
+- appends those app files to `workspace.toml`
+- skips existing app files
+
+Review generated directories before migration because AI CLI directories may contain auth state.
+
 ## Global npm CLIs
 
 Do not migrate global npm packages by copying `/usr/local/lib`.

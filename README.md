@@ -79,6 +79,18 @@ export PATH="$HOME/.local/devspace/npm-global/bin:$PATH"
 ```
 
 
+## Import from existing environment
+
+Generate app TOML files from current global npm packages:
+
+```bash
+cargo run -- import-npm-global
+```
+
+This creates missing `apps/*.toml` files and appends them to `workspace.toml`.
+It does not overwrite existing app profiles.
+Review generated `[dirs].paths` before using `rsync-plan`.
+
 ## Bootstrap sync
 
 This demo can sync itself to the target container with `apps/devspace.toml`:
@@ -106,6 +118,7 @@ cargo run -- check
 cargo run -- plan
 cargo run -- install-plan
 cargo run -- inventory
+cargo run -- import-npm-global
 cargo run -- rsync-plan --ssh-port 2222 user@vps:/home/user
 ```
 
