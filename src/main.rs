@@ -11,6 +11,38 @@ const WORKSPACE_FILE: &str = "workspace.toml";
 const WORKSPACE_TEMPLATE: &str = include_str!("../templates/workspace.toml");
 const NPM_PREFIX: &str = "$HOME/.local/devspace/npm-global";
 
+const RESET: &str = "\x1b[0m";
+const BOLD: &str = "\x1b[1m";
+const DIM: &str = "\x1b[2m";
+const GREEN: &str = "\x1b[32m";
+const YELLOW: &str = "\x1b[33m";
+const MAGENTA: &str = "\x1b[35m";
+const CYAN: &str = "\x1b[36m";
+
+fn paint(color: &str, text: impl AsRef<str>) -> String {
+    format!("{color}{}{RESET}", text.as_ref())
+}
+
+fn title(text: &str) -> String {
+    paint(BOLD, text)
+}
+
+fn section(text: &str) -> String {
+    paint(CYAN, text)
+}
+
+fn app_label(text: impl AsRef<str>) -> String {
+    paint(MAGENTA, text)
+}
+
+fn command_text(text: impl AsRef<str>) -> String {
+    paint(GREEN, text)
+}
+
+fn note_text(text: impl AsRef<str>) -> String {
+    paint(YELLOW, text)
+}
+
 #[derive(Debug, Deserialize)]
 struct WorkspaceConfig {
     name: String,
@@ -89,8 +121,12 @@ fn init_workspace() -> io::Result<()> {
 fn check_workspace() -> Result<(), Box<dyn std::error::Error>> {
     let workspace = load_workspace()?;
 
-    println!("ok: loaded workspace `{}`", workspace.name);
-    println!("apps:");
+    println!(
+        "{} loaded workspace `{}`",
+        paint(GREEN, "ok:"),
+        workspace.name
+    );
+    println!("{}", section("apps:"));
 
     for app_path in &workspace.apps {
         let app = load_app_profile(app_path)?;
@@ -106,23 +142,26 @@ fn check_workspace() -> Result<(), Box<dyn std::error::Error>> {
 fn plan_workspace() -> Result<(), Box<dyn std::error::Error>> {
     let workspace = load_workspace()?;
 
-    println!("devspace demo plan");
-    println!("workspace: {}", workspace.name);
+    println!("{}", title("devspace demo plan"));
+    println!("{} {}", section("workspace:"), workspace.name);
     println!();
 
-    println!("environment:");
+    println!("{}", section("environment:"));
     println!("  - enter flake shell: nix develop");
     println!("  - npm global prefix: {NPM_PREFIX}");
     println!("  - add to PATH: export PATH=\"$HOME/.local/devspace/npm-global/bin:$PATH\"");
     println!();
 
-    println!("apps:");
+    println!("{}", section("apps:"));
     for app_path in &workspace.apps {
         let app = load_app_profile(app_path)?;
         print_app_plan(app_path, &app);
     }
 
-    println!("note: dry-run only; this does not install, copy, enable, or delete anything.");
+    println!(
+        "{}",
+        note_text("note: dry-run only; this does not install, copy, enable, or delete anything.")
+    );
 
     Ok(())
 }
@@ -142,31 +181,48 @@ fn load_app_profile(path: &str) -> Result<AppProfile, Box<dyn std::error::Error>
 fn install_plan() -> Result<(), Box<dyn std::error::Error>> {
     let workspace = load_workspace()?;
 
-    println!("devspace install plan");
-    println!("workspace: {}", workspace.name);
+    println!("{}", title("devspace install plan"));
+    println!("{} {}", section("workspace:"), workspace.name);
     println!();
-    println!("commands:");
-    println!("  mkdir -p $HOME/.local/devspace/npm-global");
-    println!("  export PATH=\"$HOME/.local/devspace/npm-global/bin:$PATH\"");
+    println!("{}", section("commands:"));
+    println!(
+        "  {}",
+        command_text("mkdir -p $HOME/.local/devspace/npm-global")
+    );
+    println!(
+        "  {}",
+        command_text("export PATH=\"$HOME/.local/devspace/npm-global/bin:$PATH\"")
+    );
 
     for app_path in &workspace.apps {
         let app = load_app_profile(app_path)?;
         match install_command(&app) {
             Some(command) => {
                 println!();
-                println!("  # {} ({app_path})", app.app.name);
-                println!("  {command}");
+                println!(
+                    "  # {} {}",
+                    app_label(&app.app.name),
+                    paint(DIM, format!("({app_path})"))
+                );
+                println!("  {}", command_text(command));
             }
             None => {
                 println!();
-                println!("  # {} ({app_path})", app.app.name);
+                println!(
+                    "  # {} {}",
+                    app_label(&app.app.name),
+                    paint(DIM, format!("({app_path})"))
+                );
                 println!("  # no install command for method `{}`", app.install.method);
             }
         }
     }
 
     println!();
-    println!("note: dry-run only; copy commands manually after review.");
+    println!(
+        "{}",
+        note_text("note: dry-run only; copy commands manually after review.")
+    );
     Ok(())
 }
 
@@ -183,7 +239,7 @@ fn install_command(app: &AppProfile) -> Option<String> {
 }
 
 fn print_app_plan(path: &str, app: &AppProfile) {
-    println!("  - {}", app.app.name);
+    println!("  - {}", app_label(&app.app.name));
     println!("    config: {path}");
 
     match app.install.method.as_str() {
@@ -279,35 +335,42 @@ fn parse_rsync_plan_args(
 fn rsync_plan(options: &RsyncPlanOptions) -> Result<(), Box<dyn std::error::Error>> {
     let workspace = load_workspace()?;
 
-    println!("devspace rsync plan");
-    println!("workspace: {}", workspace.name);
-    println!("target base: {}", options.target_base);
+    println!("{}", title("devspace rsync plan"));
+    println!("{} {}", section("workspace:"), workspace.name);
+    println!("{} {}", section("target base:"), options.target_base);
     if let Some(port) = options.ssh_port {
-        println!("ssh port: {port}");
+        println!("{} {port}", section("ssh port:"));
     }
     println!();
-    println!("commands:");
+    println!("{}", section("commands:"));
 
     for app_path in &workspace.apps {
         let app = load_app_profile(app_path)?;
-        println!("  # {} ({app_path})", app.app.name);
+        println!(
+            "  # {} {}",
+            app_label(&app.app.name),
+            paint(DIM, format!("({app_path})"))
+        );
         for source in &app.dirs.paths {
             let target = rsync_target(&options.target_base, source, app.dirs.target.as_deref());
             println!(
                 "  {}",
-                rsync_command(
+                command_text(rsync_command(
                     source,
                     &target,
                     options.ssh_port,
                     app.dirs.exclude.as_deref().unwrap_or(&[])
-                )
+                ))
             );
         }
         println!();
     }
 
     println!(
-        "note: generated commands use --dry-run. Remove --dry-run only after reviewing paths."
+        "{}",
+        note_text(
+            "note: generated commands use --dry-run. Remove --dry-run only after reviewing paths."
+        )
     );
     Ok(())
 }
@@ -390,15 +453,18 @@ fn import_npm_global() -> Result<(), Box<dyn std::error::Error>> {
         created.push(app_path);
     }
 
-    println!("npm global import result:");
+    println!("{}", title("npm global import result"));
     for path in created {
-        println!("  created: {path}");
+        println!("  {} {path}", paint(GREEN, "created:"));
     }
     for path in skipped {
-        println!("  skipped existing: {path}");
+        println!("  {} {path}", paint(YELLOW, "skipped existing:"));
     }
     println!();
-    println!("next: review generated apps/*.toml, especially [dirs].paths before rsync.");
+    println!(
+        "{}",
+        note_text("next: review generated apps/*.toml, especially [dirs].paths before rsync.")
+    );
 
     Ok(())
 }
@@ -528,7 +594,7 @@ fn add_app_to_workspace(app_path: &str) -> Result<(), Box<dyn std::error::Error>
 }
 
 fn inventory_environment() {
-    println!("devspace inventory \u{2014} read-only discovery");
+    println!("{}", title("devspace inventory — read-only discovery"));
     println!();
 
     print_command("system", "uname", &["-m"]);
@@ -624,9 +690,9 @@ fn print_trimmed(bytes: &[u8]) {
 }
 
 fn print_help() {
-    println!("devspace demo");
+    println!("{}", title("devspace demo"));
     println!();
-    println!("usage:");
+    println!("{}", section("usage:"));
     println!("  devspace init       create workspace.toml from template");
     println!("  devspace check      validate workspace and app configs");
     println!("  devspace plan       print a dry-run migration/rebuild plan");
