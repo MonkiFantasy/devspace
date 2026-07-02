@@ -26,6 +26,7 @@
 name = "ai-agent-devspace"
 
 apps = [
+  "apps/devspace.toml",
   "apps/vim.toml",
   "apps/codex.toml",
 ]
@@ -75,6 +76,27 @@ For npm CLIs, the plan uses a user-owned prefix instead of `/usr/local`:
 ```bash
 npm install -g --prefix "$HOME/.local/devspace/npm-global" @openai/codex@0.142.5
 export PATH="$HOME/.local/devspace/npm-global/bin:$PATH"
+```
+
+
+## Bootstrap sync
+
+This demo can sync itself to the target container with `apps/devspace.toml`:
+
+```bash
+cargo run -- rsync-plan --ssh-port 2222 user@vps:/home/user
+```
+
+The generated command copies this project to:
+
+```text
+/home/user/dev-workspace/
+```
+
+and excludes Rust build output:
+
+```text
+target/
 ```
 
 ## Demo commands

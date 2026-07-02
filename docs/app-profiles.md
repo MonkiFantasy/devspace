@@ -8,6 +8,7 @@ This is a demo project, so app profiles should stay small.
 name = "ai-agent-devspace"
 
 apps = [
+  "apps/devspace.toml",
   "apps/vim.toml",
   "apps/codex.toml",
 ]
@@ -41,3 +42,15 @@ paths = [
 ## Demo rule
 
 The profile only says what to review. It does not mean every directory is safe to copy.
+
+
+## Optional directory fields
+
+For bootstrap/project sync, an app can override the target path and exclude build outputs:
+
+```toml
+[dirs]
+paths = ["/root/playground/dev-workspace/"]
+target = "dev-workspace/"
+exclude = ["target/"]
+```

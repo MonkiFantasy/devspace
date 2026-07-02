@@ -1,0 +1,17 @@
+# Bootstrap profile: sync this demo project to the target container.
+
+[app]
+name = "devspace-project"
+
+[install]
+method = "none"
+package = "devspace"
+
+[dirs]
+paths = [
+  "/root/playground/dev-workspace/",
+]
+target = "dev-workspace/"
+exclude = [
+  "target/",
+]

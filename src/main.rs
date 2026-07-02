@@ -37,6 +37,8 @@ struct InstallInfo {
 #[derive(Debug, Deserialize)]
 struct DirInfo {
     paths: Vec<String>,
+    target: Option<String>,
+    exclude: Option<Vec<String>>,
 }
 
 fn main() {
@@ -149,6 +151,9 @@ fn print_app_plan(path: &str, app: &AppProfile) {
                 app.install.package
             );
         }
+        "none" => {
+            println!("    install: none");
+        }
         other => {
             println!(
                 "    install: unsupported method `{other}` for `{}`",
@@ -159,7 +164,16 @@ fn print_app_plan(path: &str, app: &AppProfile) {
 
     println!("    dirs to review:");
     for path in &app.dirs.paths {
-        println!("      - {path}");
+        match &app.dirs.target {
+            Some(target) => println!("      - {path} -> {target}"),
+            None => println!("      - {path}"),
+        }
+    }
+    if let Some(exclude) = &app.dirs.exclude {
+        println!("    excludes:");
+        for pattern in exclude {
+            println!("      - {pattern}");
+        }
     }
 }
 
@@ -231,8 +245,16 @@ fn rsync_plan(options: &RsyncPlanOptions) -> Result<(), Box<dyn std::error::Erro
         let app = load_app_profile(app_path)?;
         println!("  # {} ({app_path})", app.app.name);
         for source in &app.dirs.paths {
-            let target = rsync_target(&options.target_base, source);
-            println!("  {}", rsync_command(source, &target, options.ssh_port));
+            let target = rsync_target(&options.target_base, source, app.dirs.target.as_deref());
+            println!(
+                "  {}",
+                rsync_command(
+                    source,
+                    &target,
+                    options.ssh_port,
+                    app.dirs.exclude.as_deref().unwrap_or(&[])
+                )
+            );
         }
         println!();
     }
@@ -243,28 +265,36 @@ fn rsync_plan(options: &RsyncPlanOptions) -> Result<(), Box<dyn std::error::Erro
     Ok(())
 }
 
-fn rsync_command(source: &str, target: &str, ssh_port: Option<u16>) -> String {
+fn rsync_command(source: &str, target: &str, ssh_port: Option<u16>, excludes: &[String]) -> String {
+    let exclude_args = excludes
+        .iter()
+        .map(|pattern| format!(" --exclude {}", shell_quote(pattern)))
+        .collect::<String>();
+
     match ssh_port {
         Some(port) => format!(
-            "rsync -avh --dry-run -e {} {} {}",
+            "rsync -avh --dry-run{exclude_args} -e {} {} {}",
             shell_quote(&format!("ssh -p {port}")),
             shell_quote(source),
             shell_quote(target)
         ),
         None => format!(
-            "rsync -avh --dry-run {} {}",
+            "rsync -avh --dry-run{exclude_args} {} {}",
             shell_quote(source),
             shell_quote(target)
         ),
     }
 }
 
-fn rsync_target(target_base: &str, source: &str) -> String {
-    let relative = source
-        .strip_prefix("~/")
-        .or_else(|| source.strip_prefix("$HOME/"))
-        .or_else(|| source.strip_prefix('/'))
-        .unwrap_or(source);
+fn rsync_target(target_base: &str, source: &str, target_override: Option<&str>) -> String {
+    let relative = match target_override {
+        Some(target) => target.trim_start_matches('/'),
+        None => source
+            .strip_prefix("~/")
+            .or_else(|| source.strip_prefix("$HOME/"))
+            .or_else(|| source.strip_prefix('/'))
+            .unwrap_or(source),
+    };
 
     format!("{}/{}", target_base.trim_end_matches('/'), relative)
 }
