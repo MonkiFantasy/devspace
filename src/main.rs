@@ -336,12 +336,21 @@ struct RemotePathOptions {
     ssh_port: Option<u16>,
 }
 
+#[derive(Debug, Deserialize)]
+struct ConnectionConfig {
+    user: String,
+    host: String,
+    port: Option<u16>,
+    base: String,
+}
+
 fn parse_remote_path_args(
     args: impl Iterator<Item = String>,
     command_name: &str,
 ) -> Result<RemotePathOptions, Box<dyn std::error::Error>> {
     let mut ssh_port = None;
     let mut target_base = None;
+    let mut connection_name = None;
     let mut args = args.peekable();
 
     while let Some(arg) = args.next() {
@@ -353,9 +362,12 @@ fn parse_remote_path_args(
                     .parse::<u16>()?;
                 ssh_port = Some(port);
             }
+            "--connection" | "-c" => {
+                connection_name = Some(args.next().ok_or("missing value after --connection")?);
+            }
             "--help" | "-h" => {
                 return Err(format!(
-                    "usage: devspace {command_name} [--ssh-port PORT] user@host:/target/base"
+                    "usage: devspace {command_name} [--connection NAME | --ssh-port PORT user@host:/target/base]"
                 )
                 .into());
             }
@@ -371,12 +383,37 @@ fn parse_remote_path_args(
         }
     }
 
+    if let Some(name) = connection_name {
+        let connection = load_connection(&name)?;
+        return Ok(RemotePathOptions {
+            target_base: format!(
+                "{}@{}:{}",
+                connection.user, connection.host, connection.base
+            ),
+            ssh_port: ssh_port.or(connection.port),
+        });
+    }
+
     Ok(RemotePathOptions {
         target_base: target_base.ok_or_else(|| {
-            format!("usage: devspace {command_name} [--ssh-port PORT] user@host:/target/base")
+            format!("usage: devspace {command_name} [--connection NAME | --ssh-port PORT user@host:/target/base]")
         })?,
         ssh_port,
     })
+}
+
+fn load_connection(name: &str) -> Result<ConnectionConfig, Box<dyn std::error::Error>> {
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("connection name may only contain letters, numbers, '-' and '_'".into());
+    }
+
+    let path = format!("connections/{name}.toml");
+    let config = fs::read_to_string(&path)?;
+    let connection = toml::from_str(&config)?;
+    Ok(connection)
 }
 
 fn rsync_plan(options: &RemotePathOptions) -> Result<(), Box<dyn std::error::Error>> {
@@ -399,11 +436,17 @@ fn rsync_plan(options: &RemotePathOptions) -> Result<(), Box<dyn std::error::Err
             paint(DIM, format!("({app_path})"))
         );
         for source in &app.dirs.paths {
-            let target = rsync_target(&options.target_base, source, app.dirs.target.as_deref());
+            let source_for_rsync = rsync_source(source);
+            let target = rsync_target(
+                &options.target_base,
+                source,
+                app.dirs.target.as_deref(),
+                local_path_is_dir(source),
+            );
             println!(
                 "  {}",
                 command_text(rsync_command(
-                    source,
+                    &source_for_rsync,
                     &target,
                     options.ssh_port,
                     app.dirs.exclude.as_deref().unwrap_or(&[])
@@ -443,17 +486,48 @@ fn rsync_command(source: &str, target: &str, ssh_port: Option<u16>, excludes: &[
     }
 }
 
-fn rsync_target(target_base: &str, source: &str, target_override: Option<&str>) -> String {
+fn rsync_source(source: &str) -> String {
+    if local_path_is_dir(source) {
+        ensure_trailing_slash(source)
+    } else {
+        source.to_string()
+    }
+}
+
+fn rsync_target(
+    target_base: &str,
+    source: &str,
+    target_override: Option<&str>,
+    source_is_dir: bool,
+) -> String {
     let relative = match target_override {
-        Some(target) => target.trim_start_matches('/'),
+        Some(target) => target.trim_start_matches('/').to_string(),
         None => source
             .strip_prefix("~/")
             .or_else(|| source.strip_prefix("$HOME/"))
             .or_else(|| source.strip_prefix('/'))
-            .unwrap_or(source),
+            .unwrap_or(source)
+            .to_string(),
     };
 
-    format!("{}/{}", target_base.trim_end_matches('/'), relative)
+    let target = format!("{}/{}", target_base.trim_end_matches('/'), relative);
+    if source_is_dir {
+        ensure_trailing_slash(&target)
+    } else {
+        target
+    }
+}
+
+fn ensure_trailing_slash(path: &str) -> String {
+    if path.ends_with('/') {
+        path.to_string()
+    } else {
+        format!("{path}/")
+    }
+}
+
+fn local_path_is_dir(path: &str) -> bool {
+    Path::new(&expand_home(path)).is_dir()
 }
 
 fn shell_quote(value: &str) -> String {
@@ -479,7 +553,12 @@ fn compare_migration(options: &RemotePathOptions) -> Result<(), Box<dyn std::err
 
         for source in &app.dirs.paths {
             let local_exists = local_path_exists(source);
-            let target = rsync_target(&options.target_base, source, app.dirs.target.as_deref());
+            let target = rsync_target(
+                &options.target_base,
+                source,
+                app.dirs.target.as_deref(),
+                local_path_is_dir(source),
+            );
             let remote_path = remote_path_from_rsync_target(&target)?;
             remote_paths.push(remote_path.clone());
             paths.push(ComparePath {
@@ -974,9 +1053,9 @@ fn print_help() {
     println!("                      print install commands for app configs");
     println!("  devspace import-npm-global");
     println!("                      generate app configs from npm global packages");
-    println!("  devspace rsync-plan [--ssh-port PORT] user@host:/base");
+    println!("  devspace rsync-plan [--connection NAME | --ssh-port PORT user@host:/base]");
     println!("                      print rsync --dry-run commands for app dirs");
-    println!("  devspace compare [--ssh-port PORT] user@host:/base");
+    println!("  devspace compare [--connection NAME | --ssh-port PORT user@host:/base]");
     println!("                      compare local and remote app data path existence");
     println!("  devspace inventory  inspect current environment without changing it");
 }

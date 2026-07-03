@@ -19,3 +19,7 @@ data/
 
 # Local AI/project knowledge profile
 .ai/
+
+# Private connection profiles; keep shareable examples only
+connections/*.toml
+!connections/example.toml

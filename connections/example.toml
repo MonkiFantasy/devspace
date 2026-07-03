@@ -1,0 +1,7 @@
+# Copy to connections/<name>.toml and edit locally.
+# Real connection files are ignored by Git.
+
+user = "root"
+host = "example.com"
+port = 2222
+base = "/root"
