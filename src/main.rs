@@ -54,6 +54,7 @@ struct AppProfile {
     app: AppInfo,
     install: InstallInfo,
     dirs: DirInfo,
+    services: Option<ServiceInfo>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -78,6 +79,11 @@ struct DirInfo {
     exclude: Option<Vec<String>>,
 }
 
+#[derive(Debug, Deserialize)]
+struct ServiceInfo {
+    systemd: Option<Vec<String>>,
+}
+
 fn main() {
     if let Err(err) = run() {
         eprintln!("error: {err}");
@@ -93,6 +99,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         "check" => check_workspace()?,
         "plan" => plan_workspace()?,
         "install-plan" => install_plan()?,
+        "service-plan" => {
+            let options = parse_remote_path_args(env::args().skip(2), "service-plan")?;
+            service_plan(&options)?;
+        }
         "import-npm-global" => import_npm_global()?,
         "rsync-plan" => {
             let options = parse_remote_path_args(env::args().skip(2), "rsync-plan")?;
@@ -322,6 +332,14 @@ fn print_app_plan(path: &str, app: &AppProfile) {
             println!("      - {pattern}");
         }
     }
+    if let Some(services) = &app.services {
+        if let Some(systemd) = &services.systemd {
+            println!("    systemd services:");
+            for service in systemd {
+                println!("      - {service}");
+            }
+        }
+    }
 }
 
 fn package_with_optional_version(package: &str, version: Option<&str>) -> String {
@@ -329,6 +347,64 @@ fn package_with_optional_version(package: &str, version: Option<&str>) -> String
         Some(version) if !version.trim().is_empty() => format!("{package}@{version}"),
         _ => package.to_string(),
     }
+}
+
+fn service_plan(options: &RemotePathOptions) -> Result<(), Box<dyn std::error::Error>> {
+    let workspace = load_workspace()?;
+
+    println!("{}", title("devspace service plan"));
+    println!("{} {}", section("workspace:"), workspace.name);
+    println!("{} {}", section("target base:"), options.target_base);
+    if let Some(port) = options.ssh_port {
+        println!("{} {port}", section("ssh port:"));
+    }
+    println!();
+    println!("{}", section("commands:"));
+
+    for app_path in &workspace.apps {
+        let app = load_app_profile(app_path)?;
+        let Some(services) = &app.services else {
+            continue;
+        };
+        let Some(systemd) = &services.systemd else {
+            continue;
+        };
+        if systemd.is_empty() {
+            continue;
+        }
+
+        println!(
+            "  # {} {}",
+            app_label(&app.app.name),
+            paint(DIM, format!("({app_path})"))
+        );
+
+        for service in systemd {
+            let source = format!("/etc/systemd/system/{service}");
+            let remote = parse_remote_base(&options.target_base)?;
+            let target = format!("{}:{source}", remote.ssh_target);
+            println!("  # review source unit first: systemctl cat {service}");
+            println!(
+                "  {}",
+                command_text(rsync_command(&source, &target, options.ssh_port, &[]))
+            );
+        }
+        println!("  # on target after review:");
+        println!("  {}", command_text("systemctl daemon-reload"));
+        for service in systemd {
+            println!("  {}", command_text(format!("systemctl enable {service}")));
+        }
+        for service in systemd {
+            println!("  {}", command_text(format!("systemctl restart {service}")));
+        }
+        println!();
+    }
+
+    println!(
+        "{}",
+        note_text("note: service-plan is dry-run/review only. Unit files may contain secrets in Environment= lines.")
+    );
+    Ok(())
 }
 
 struct RemotePathOptions {
@@ -500,17 +576,25 @@ fn rsync_target(
     target_override: Option<&str>,
     source_is_dir: bool,
 ) -> String {
-    let relative = match target_override {
-        Some(target) => target.trim_start_matches('/').to_string(),
-        None => source
-            .strip_prefix("~/")
-            .or_else(|| source.strip_prefix("$HOME/"))
-            .or_else(|| source.strip_prefix('/'))
-            .unwrap_or(source)
-            .to_string(),
+    let target = match target_override {
+        Some(target) => format!(
+            "{}/{}",
+            target_base.trim_end_matches('/'),
+            target.trim_start_matches('/')
+        ),
+        None if source.starts_with('/') => match target_base.split_once(':') {
+            Some((ssh_target, _)) => format!("{ssh_target}:{source}"),
+            None => source.to_string(),
+        },
+        None => {
+            let relative = source
+                .strip_prefix("~/")
+                .or_else(|| source.strip_prefix("$HOME/"))
+                .unwrap_or(source);
+            format!("{}/{}", target_base.trim_end_matches('/'), relative)
+        }
     };
 
-    let target = format!("{}/{}", target_base.trim_end_matches('/'), relative);
     if source_is_dir {
         ensure_trailing_slash(&target)
     } else {
@@ -1051,6 +1135,8 @@ fn print_help() {
     println!("  devspace plan       print a dry-run migration/rebuild plan");
     println!("  devspace install-plan");
     println!("                      print install commands for app configs");
+    println!("  devspace service-plan [--connection NAME | --ssh-port PORT user@host:/base]");
+    println!("                      print systemd unit migration commands");
     println!("  devspace import-npm-global");
     println!("                      generate app configs from npm global packages");
     println!("  devspace rsync-plan [--connection NAME | --ssh-port PORT user@host:/base]");

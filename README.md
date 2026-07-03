@@ -117,6 +117,7 @@ target/
 cargo run -- check
 cargo run -- plan
 cargo run -- install-plan
+cargo run -- service-plan --connection vps
 cargo run -- inventory
 cargo run -- import-npm-global
 cargo run -- rsync-plan --ssh-port 2222 user@vps:/home/user
@@ -129,6 +130,23 @@ With Nix:
 nix develop
 cargo run -- plan
 ```
+
+## Systemd service plan
+
+Generate dry-run/review commands for app systemd units:
+
+```bash
+cargo run -- service-plan --connection vps
+```
+
+The command copies unit files to their absolute target paths, such as:
+
+```text
+/etc/systemd/system/hapi-hub.service
+/etc/systemd/system/cloudflared.service
+```
+
+Review unit files before applying them. They may contain secrets in `Environment=` lines.
 
 ## Connection profiles
 

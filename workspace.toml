@@ -10,6 +10,7 @@ apps = [
   "apps/gemini-cli.toml",
   "apps/mimo-ai-cli.toml",
   "apps/hapi.toml",
+  "apps/cloudflared.toml",
   "apps/ccusage.toml",
   "apps/opencode-ai.toml",
   "apps/cc-switch-cli.toml",

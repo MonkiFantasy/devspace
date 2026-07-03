@@ -1,0 +1,17 @@
+[app]
+name = "cloudflared"
+
+[install]
+method = "system-package"
+package = "cloudflared"
+
+[dirs]
+paths = [
+  "/etc/cloudflared",
+  "~/.cloudflared",
+]
+
+[services]
+systemd = [
+  "cloudflared.service",
+]
