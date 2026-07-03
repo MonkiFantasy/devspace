@@ -12,4 +12,5 @@ apps = [
   "apps/hapi.toml",
   "apps/ccusage.toml",
   "apps/opencode-ai.toml",
+  "apps/cc-switch-cli.toml",
 ]

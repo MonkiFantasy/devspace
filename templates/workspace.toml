@@ -6,4 +6,5 @@ apps = [
   "apps/devspace.toml",
   "apps/vim.toml",
   "apps/codex.toml",
+  "apps/cc-switch-cli.toml",
 ]

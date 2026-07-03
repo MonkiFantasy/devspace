@@ -1,0 +1,15 @@
+[app]
+name = "cc-switch-cli"
+
+[install]
+method = "git"
+package = "cc-switch-cli"
+repo = "https://github.com/saladday/cc-switch-cli.git"
+target = "$HOME/.local/src/cc-switch-cli"
+build = "cargo install --path ."
+
+[dirs]
+paths = [
+  "~/.config/cc-switch-cli",
+  "~/.cc-switch-cli",
+]

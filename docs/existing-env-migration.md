@@ -109,3 +109,21 @@ rsync -avh --dry-run ~/.vim user@vps:/home/user/.vim
 ```
 
 Review every command before removing `--dry-run`.
+
+
+## Compare migrated data
+
+From the source/client environment, compare configured app data paths against the target/server environment:
+
+```bash
+cargo run -- compare --ssh-port 2222 user@vps:/home/user
+```
+
+The first version checks existence only:
+
+- `migrated`: local and remote both exist
+- `missing-remote`: local exists, remote missing
+- `missing-local`: local missing, remote missing
+- `remote-only`: local missing, remote exists
+
+It does not compare hashes or file contents.

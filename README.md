@@ -120,6 +120,7 @@ cargo run -- install-plan
 cargo run -- inventory
 cargo run -- import-npm-global
 cargo run -- rsync-plan --ssh-port 2222 user@vps:/home/user
+cargo run -- compare --ssh-port 2222 user@vps:/home/user
 ```
 
 With Nix:
@@ -128,6 +129,23 @@ With Nix:
 nix develop
 cargo run -- plan
 ```
+
+## Compare migration status
+
+From the source/client container, compare local app data paths with the target/server container:
+
+```bash
+cargo run -- compare --ssh-port 2222 user@vps:/home/user
+```
+
+Statuses:
+
+- `migrated`: local path exists and remote path exists.
+- `missing-remote`: local path exists but remote path does not.
+- `missing-local`: neither side has the path, usually a wrong/unused candidate.
+- `remote-only`: remote has the path but local does not.
+
+This only checks path existence. It does not prove contents are identical.
 
 ## VPS test idea
 

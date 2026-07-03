@@ -66,6 +66,9 @@ struct InstallInfo {
     method: String,
     package: String,
     version: Option<String>,
+    repo: Option<String>,
+    target: Option<String>,
+    build: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -92,8 +95,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         "install-plan" => install_plan()?,
         "import-npm-global" => import_npm_global()?,
         "rsync-plan" => {
-            let options = parse_rsync_plan_args(env::args().skip(2))?;
+            let options = parse_remote_path_args(env::args().skip(2), "rsync-plan")?;
             rsync_plan(&options)?;
+        }
+        "compare" => {
+            let options = parse_remote_path_args(env::args().skip(2), "compare")?;
+            compare_migration(&options)?;
         }
         "inventory" => inventory_environment(),
         "help" | "--help" | "-h" => print_help(),
@@ -132,7 +139,9 @@ fn check_workspace() -> Result<(), Box<dyn std::error::Error>> {
         let app = load_app_profile(app_path)?;
         println!(
             "  - {} ({}, {})",
-            app.app.name, app.install.method, app.install.package
+            app.app.name,
+            app.install.method,
+            install_subject(&app)
         );
     }
 
@@ -229,12 +238,41 @@ fn install_plan() -> Result<(), Box<dyn std::error::Error>> {
 fn install_command(app: &AppProfile) -> Option<String> {
     match app.install.method.as_str() {
         "npm-global" => {
-            let package =
-                package_with_optional_version(&app.install.package, app.install.version.as_deref());
+            let package = package_with_optional_version(
+                app.install.package.as_str(),
+                app.install.version.as_deref(),
+            );
             Some(format!("npm install -g --prefix {NPM_PREFIX} {package}"))
+        }
+        "git" => {
+            let repo = app.install.repo.as_ref()?;
+            let target = app
+                .install
+                .target
+                .as_deref()
+                .unwrap_or("$HOME/.local/src/app");
+            let build = app.install.build.as_deref();
+            let clone_or_pull = format!(
+                "if [ -d {target}/.git ]; then git -C {target} pull --ff-only; else git clone {repo} {target}; fi"
+            );
+            match build {
+                Some(build) => Some(format!("{clone_or_pull} && cd {target} && {build}")),
+                None => Some(clone_or_pull),
+            }
         }
         "system-package" | "none" => None,
         _ => None,
+    }
+}
+
+fn install_subject(app: &AppProfile) -> String {
+    match app.install.method.as_str() {
+        "git" => app
+            .install
+            .repo
+            .clone()
+            .unwrap_or_else(|| app.install.package.clone()),
+        _ => app.install.package.clone(),
     }
 }
 
@@ -244,10 +282,16 @@ fn print_app_plan(path: &str, app: &AppProfile) {
 
     match app.install.method.as_str() {
         "npm-global" => {
-            let package =
-                package_with_optional_version(&app.install.package, app.install.version.as_deref());
+            let package = package_with_optional_version(
+                app.install.package.as_str(),
+                app.install.version.as_deref(),
+            );
             println!("    install: npm install -g --prefix {NPM_PREFIX} {package}");
         }
+        "git" => match install_command(app) {
+            Some(command) => println!("    install: {command}"),
+            None => println!("    install: git config incomplete"),
+        },
         "system-package" => {
             println!(
                 "    install: provide `{}` from flake/system package",
@@ -287,14 +331,15 @@ fn package_with_optional_version(package: &str, version: Option<&str>) -> String
     }
 }
 
-struct RsyncPlanOptions {
+struct RemotePathOptions {
     target_base: String,
     ssh_port: Option<u16>,
 }
 
-fn parse_rsync_plan_args(
+fn parse_remote_path_args(
     args: impl Iterator<Item = String>,
-) -> Result<RsyncPlanOptions, Box<dyn std::error::Error>> {
+    command_name: &str,
+) -> Result<RemotePathOptions, Box<dyn std::error::Error>> {
     let mut ssh_port = None;
     let mut target_base = None;
     let mut args = args.peekable();
@@ -309,30 +354,32 @@ fn parse_rsync_plan_args(
                 ssh_port = Some(port);
             }
             "--help" | "-h" => {
-                return Err(
-                    "usage: devspace rsync-plan [--ssh-port PORT] user@host:/target/base".into(),
-                );
+                return Err(format!(
+                    "usage: devspace {command_name} [--ssh-port PORT] user@host:/target/base"
+                )
+                .into());
             }
             value if value.starts_with('-') => {
-                return Err(format!("unknown rsync-plan option: {value}").into());
+                return Err(format!("unknown {command_name} option: {value}").into());
             }
             value => {
                 if target_base.is_some() {
-                    return Err("rsync-plan accepts only one target base".into());
+                    return Err(format!("{command_name} accepts only one target base").into());
                 }
                 target_base = Some(value.to_string());
             }
         }
     }
 
-    Ok(RsyncPlanOptions {
-        target_base: target_base
-            .ok_or("usage: devspace rsync-plan [--ssh-port PORT] user@host:/target/base")?,
+    Ok(RemotePathOptions {
+        target_base: target_base.ok_or_else(|| {
+            format!("usage: devspace {command_name} [--ssh-port PORT] user@host:/target/base")
+        })?,
         ssh_port,
     })
 }
 
-fn rsync_plan(options: &RsyncPlanOptions) -> Result<(), Box<dyn std::error::Error>> {
+fn rsync_plan(options: &RemotePathOptions) -> Result<(), Box<dyn std::error::Error>> {
     let workspace = load_workspace()?;
 
     println!("{}", title("devspace rsync plan"));
@@ -417,6 +464,148 @@ fn shell_quote(value: &str) -> String {
         value.to_string()
     } else {
         format!("'{}'", value.replace('\'', "'\\''"))
+    }
+}
+
+fn compare_migration(options: &RemotePathOptions) -> Result<(), Box<dyn std::error::Error>> {
+    let workspace = load_workspace()?;
+    let remote = parse_remote_base(&options.target_base)?;
+
+    println!("{}", title("devspace migration compare"));
+    println!("{} {}", section("workspace:"), workspace.name);
+    println!("{} {}", section("target base:"), options.target_base);
+    if let Some(port) = options.ssh_port {
+        println!("{} {port}", section("ssh port:"));
+    }
+    println!();
+    println!("{}", section("status:"));
+
+    for app_path in &workspace.apps {
+        let app = load_app_profile(app_path)?;
+        println!(
+            "  # {} {}",
+            app_label(&app.app.name),
+            paint(DIM, format!("({app_path})"))
+        );
+
+        for source in &app.dirs.paths {
+            let local_exists = local_path_exists(source);
+            let target = rsync_target(&options.target_base, source, app.dirs.target.as_deref());
+            let remote_path = remote_path_from_rsync_target(&target)?;
+            let remote_exists =
+                remote_path_exists(&remote.ssh_target, &remote_path, options.ssh_port)?;
+            let status = migration_status(local_exists, remote_exists);
+
+            println!(
+                "    {} local={} remote={} {}",
+                status_label(status),
+                bool_label(local_exists),
+                bool_label(remote_exists),
+                paint(DIM, source)
+            );
+            println!("      remote: {}", paint(DIM, remote_path));
+        }
+        println!();
+    }
+
+    println!(
+        "{}",
+        note_text(
+            "note: compare checks existence only; it does not prove file contents are identical."
+        )
+    );
+    Ok(())
+}
+
+struct RemoteBase {
+    ssh_target: String,
+}
+
+fn parse_remote_base(target_base: &str) -> Result<RemoteBase, Box<dyn std::error::Error>> {
+    let (ssh_target, _) = target_base
+        .split_once(':')
+        .ok_or("target must look like user@host:/base/path")?;
+
+    Ok(RemoteBase {
+        ssh_target: ssh_target.to_string(),
+    })
+}
+
+fn remote_path_from_rsync_target(target: &str) -> Result<String, Box<dyn std::error::Error>> {
+    let (_, path) = target
+        .split_once(':')
+        .ok_or("target must look like user@host:/base/path")?;
+    Ok(path.to_string())
+}
+
+fn local_path_exists(path: &str) -> bool {
+    Path::new(&expand_home(path)).exists()
+}
+
+fn expand_home(path: &str) -> String {
+    if let Some(rest) = path.strip_prefix("~/") {
+        match env::var("HOME") {
+            Ok(home) => format!("{home}/{rest}"),
+            Err(_) => path.to_string(),
+        }
+    } else if let Some(rest) = path.strip_prefix("$HOME/") {
+        match env::var("HOME") {
+            Ok(home) => format!("{home}/{rest}"),
+            Err(_) => path.to_string(),
+        }
+    } else {
+        path.to_string()
+    }
+}
+
+fn remote_path_exists(
+    ssh_target: &str,
+    remote_path: &str,
+    ssh_port: Option<u16>,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let mut command = Command::new("ssh");
+    if let Some(port) = ssh_port {
+        command.args(["-p", &port.to_string()]);
+    }
+    let output = command
+        .arg(ssh_target)
+        .arg(format!("test -e {}", shell_quote(remote_path)))
+        .output()?;
+
+    Ok(output.status.success())
+}
+
+#[derive(Clone, Copy)]
+enum MigrationStatus {
+    Migrated,
+    MissingRemote,
+    MissingLocal,
+    RemoteOnly,
+}
+
+fn migration_status(local_exists: bool, remote_exists: bool) -> MigrationStatus {
+    match (local_exists, remote_exists) {
+        (true, true) => MigrationStatus::Migrated,
+        (true, false) => MigrationStatus::MissingRemote,
+        (false, true) => MigrationStatus::RemoteOnly,
+        (false, false) => MigrationStatus::MissingLocal,
+    }
+}
+
+fn status_label(status: MigrationStatus) -> String {
+    match status {
+        MigrationStatus::Migrated => paint(GREEN, "migrated"),
+        MigrationStatus::MissingRemote => paint(YELLOW, "missing-remote"),
+        MigrationStatus::MissingLocal => paint(DIM, "missing-local"),
+        MigrationStatus::RemoteOnly => paint(YELLOW, "remote-only"),
+    }
+}
+
+fn bool_label(value: bool) -> String {
+    if value {
+        paint(GREEN, "yes")
+    } else {
+        paint(DIM, "no")
     }
 }
 
@@ -702,5 +891,7 @@ fn print_help() {
     println!("                      generate app configs from npm global packages");
     println!("  devspace rsync-plan [--ssh-port PORT] user@host:/base");
     println!("                      print rsync --dry-run commands for app dirs");
+    println!("  devspace compare [--ssh-port PORT] user@host:/base");
+    println!("                      compare local and remote app data path existence");
     println!("  devspace inventory  inspect current environment without changing it");
 }
