@@ -10,6 +10,5 @@ build = "cargo install --path ."
 
 [dirs]
 paths = [
-  "~/.config/cc-switch-cli",
-  "~/.cc-switch-cli",
+  "~/.cc-switch",
 ]

@@ -11,5 +11,7 @@ version = "0.1.3"
 
 [dirs]
 paths = [
-  "~/.config/mimo-ai-cli",
+  "~/.config/mimocode",
+  "~/.local/share/mimocode",
+  "~/.local/state/mimocode",
 ]

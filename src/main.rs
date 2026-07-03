@@ -578,17 +578,42 @@ fn local_path_exists(path: &str) -> bool {
 
 fn expand_home(path: &str) -> String {
     if let Some(rest) = path.strip_prefix("~/") {
-        match env::var("HOME") {
-            Ok(home) => format!("{home}/{rest}"),
-            Err(_) => path.to_string(),
+        match local_home_dir() {
+            Some(home) => format!("{home}/{rest}"),
+            None => path.to_string(),
         }
     } else if let Some(rest) = path.strip_prefix("$HOME/") {
-        match env::var("HOME") {
-            Ok(home) => format!("{home}/{rest}"),
-            Err(_) => path.to_string(),
+        match local_home_dir() {
+            Some(home) => format!("{home}/{rest}"),
+            None => path.to_string(),
         }
     } else {
         path.to_string()
+    }
+}
+
+fn local_home_dir() -> Option<String> {
+    if let Ok(home) = env::var("HOME") {
+        if !home.trim().is_empty() {
+            return Some(home);
+        }
+    }
+
+    let output = Command::new("sh")
+        .arg("-c")
+        .arg("getent passwd \"$(id -un)\" | cut -d: -f6")
+        .output()
+        .ok()?;
+
+    if !output.status.success() {
+        return None;
+    }
+
+    let home = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if home.is_empty() {
+        None
+    } else {
+        Some(home)
     }
 }
 
