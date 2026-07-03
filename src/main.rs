@@ -69,6 +69,7 @@ struct InstallInfo {
     version: Option<String>,
     repo: Option<String>,
     url: Option<String>,
+    urls: Option<BTreeMap<String, String>>,
     target: Option<String>,
     build: Option<String>,
 }
@@ -203,6 +204,9 @@ fn install_plan() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("{}", title("devspace install plan"));
     println!("{} {}", section("workspace:"), workspace.name);
+    if let Ok(arch) = current_arch() {
+        println!("{} {arch}", section("detected arch:"));
+    }
     println!();
     println!("{}", section("commands:"));
     println!(
@@ -246,6 +250,36 @@ fn install_plan() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn binary_url_for_current_arch(install: &InstallInfo) -> Option<String> {
+    let arch = current_arch().ok()?;
+
+    if let Some(urls) = &install.urls {
+        if let Some(url) = urls.get(&arch) {
+            return Some(url.clone());
+        }
+        if arch == "x86_64" {
+            if let Some(url) = urls.get("amd64") {
+                return Some(url.clone());
+            }
+        }
+        if arch == "aarch64" {
+            if let Some(url) = urls.get("arm64") {
+                return Some(url.clone());
+            }
+        }
+    }
+
+    install.url.clone()
+}
+
+fn current_arch() -> Result<String, Box<dyn std::error::Error>> {
+    let output = Command::new("uname").arg("-m").output()?;
+    if !output.status.success() {
+        return Err("failed to run uname -m".into());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
 fn install_command(app: &AppProfile) -> Option<String> {
     match app.install.method.as_str() {
         "npm-global" => {
@@ -272,7 +306,7 @@ fn install_command(app: &AppProfile) -> Option<String> {
             }
         }
         "binary-url" => {
-            let url = app.install.url.as_ref()?;
+            let url = binary_url_for_current_arch(&app.install)?;
             let target = app.install.target.as_deref()?;
             Some(format!(
                 "install -d $(dirname {target}) && curl -L {url} -o {target} && chmod +x {target}"
@@ -290,11 +324,9 @@ fn install_subject(app: &AppProfile) -> String {
             .repo
             .clone()
             .unwrap_or_else(|| app.install.package.clone()),
-        "binary-url" => app
-            .install
-            .url
-            .clone()
-            .unwrap_or_else(|| app.install.package.clone()),
+        "binary-url" => {
+            binary_url_for_current_arch(&app.install).unwrap_or_else(|| app.install.package.clone())
+        }
         _ => app.install.package.clone(),
     }
 }

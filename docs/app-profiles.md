@@ -58,16 +58,21 @@ exclude = ["target/"]
 
 ## Install method: binary-url
 
-Use `binary-url` for tools installed by downloading a standalone binary:
+Use `binary-url` for tools installed by downloading a standalone binary.
+
+For architecture-specific binaries, prefer `[install.urls]`:
 
 ```toml
 [install]
 method = "binary-url"
 package = "cloudflared"
-url = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
 target = "/usr/local/bin/cloudflared"
+
+[install.urls]
+x86_64 = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
+aarch64 = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64"
 ```
 
-`install-plan` prints a command that creates the target directory, downloads the binary, and marks it executable.
+`install-plan` detects the architecture of the machine where it runs with `uname -m`, then picks the matching URL. Run `install-plan` on the target/server environment when generating install commands for that environment.
 
-This is architecture-specific. Use the URL that matches the target system, for example amd64 vs arm64.
+A single `url = "..."` still works as a fallback for tools that do not need per-architecture URLs.
