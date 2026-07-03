@@ -126,4 +126,4 @@ The first version checks existence only:
 - `missing-local`: local missing, remote missing
 - `remote-only`: local missing, remote exists
 
-It does not compare hashes or file contents.
+It does not compare hashes or file contents. Remote path checks are batched into one SSH command.

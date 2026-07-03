@@ -145,7 +145,7 @@ Statuses:
 - `missing-local`: neither side has the path, usually a wrong/unused candidate.
 - `remote-only`: remote has the path but local does not.
 
-This only checks path existence. It does not prove contents are identical.
+This only checks path existence. It does not prove contents are identical. It batches remote checks through one SSH command, so password auth should normally prompt once.
 
 ## VPS test idea
 

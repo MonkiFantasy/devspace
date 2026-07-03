@@ -1,6 +1,6 @@
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::env;
 use std::fs;
 use std::io;
@@ -470,6 +470,33 @@ fn shell_quote(value: &str) -> String {
 fn compare_migration(options: &RemotePathOptions) -> Result<(), Box<dyn std::error::Error>> {
     let workspace = load_workspace()?;
     let remote = parse_remote_base(&options.target_base)?;
+    let mut compare_apps = Vec::new();
+    let mut remote_paths = Vec::new();
+
+    for app_path in &workspace.apps {
+        let app = load_app_profile(app_path)?;
+        let mut paths = Vec::new();
+
+        for source in &app.dirs.paths {
+            let local_exists = local_path_exists(source);
+            let target = rsync_target(&options.target_base, source, app.dirs.target.as_deref());
+            let remote_path = remote_path_from_rsync_target(&target)?;
+            remote_paths.push(remote_path.clone());
+            paths.push(ComparePath {
+                source: source.clone(),
+                remote_path,
+                local_exists,
+            });
+        }
+
+        compare_apps.push(CompareApp {
+            app_path: app_path.clone(),
+            app_name: app.app.name,
+            paths,
+        });
+    }
+
+    let remote_exists = remote_paths_exist(&remote.ssh_target, &remote_paths, options.ssh_port)?;
 
     println!("{}", title("devspace migration compare"));
     println!("{} {}", section("workspace:"), workspace.name);
@@ -480,30 +507,25 @@ fn compare_migration(options: &RemotePathOptions) -> Result<(), Box<dyn std::err
     println!();
     println!("{}", section("status:"));
 
-    for app_path in &workspace.apps {
-        let app = load_app_profile(app_path)?;
+    for app in compare_apps {
         println!(
             "  # {} {}",
-            app_label(&app.app.name),
-            paint(DIM, format!("({app_path})"))
+            app_label(&app.app_name),
+            paint(DIM, format!("({})", app.app_path))
         );
 
-        for source in &app.dirs.paths {
-            let local_exists = local_path_exists(source);
-            let target = rsync_target(&options.target_base, source, app.dirs.target.as_deref());
-            let remote_path = remote_path_from_rsync_target(&target)?;
-            let remote_exists =
-                remote_path_exists(&remote.ssh_target, &remote_path, options.ssh_port)?;
-            let status = migration_status(local_exists, remote_exists);
+        for path in app.paths {
+            let remote_exists = *remote_exists.get(&path.remote_path).unwrap_or(&false);
+            let status = migration_status(path.local_exists, remote_exists);
 
             println!(
                 "    {} local={} remote={} {}",
                 status_label(status),
-                bool_label(local_exists),
+                bool_label(path.local_exists),
                 bool_label(remote_exists),
-                paint(DIM, source)
+                paint(DIM, &path.source)
             );
-            println!("      remote: {}", paint(DIM, remote_path));
+            println!("      remote: {}", paint(DIM, path.remote_path));
         }
         println!();
     }
@@ -515,6 +537,18 @@ fn compare_migration(options: &RemotePathOptions) -> Result<(), Box<dyn std::err
         )
     );
     Ok(())
+}
+
+struct CompareApp {
+    app_path: String,
+    app_name: String,
+    paths: Vec<ComparePath>,
+}
+
+struct ComparePath {
+    source: String,
+    remote_path: String,
+    local_exists: bool,
 }
 
 struct RemoteBase {
@@ -558,21 +592,47 @@ fn expand_home(path: &str) -> String {
     }
 }
 
-fn remote_path_exists(
+fn remote_paths_exist(
     ssh_target: &str,
-    remote_path: &str,
+    remote_paths: &[String],
     ssh_port: Option<u16>,
-) -> Result<bool, Box<dyn std::error::Error>> {
+) -> Result<HashMap<String, bool>, Box<dyn std::error::Error>> {
+    if remote_paths.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    let quoted_paths = remote_paths
+        .iter()
+        .map(|path| shell_quote(path))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let script = format!(
+        "for p in {quoted_paths}; do if test -e \"$p\"; then printf '%s\\t1\\n' \"$p\"; else printf '%s\\t0\\n' \"$p\"; fi; done"
+    );
+
     let mut command = Command::new("ssh");
     if let Some(port) = ssh_port {
         command.args(["-p", &port.to_string()]);
     }
-    let output = command
-        .arg(ssh_target)
-        .arg(format!("test -e {}", shell_quote(remote_path)))
-        .output()?;
+    let output = command.arg(ssh_target).arg(script).output()?;
 
-    Ok(output.status.success())
+    if !output.status.success() {
+        return Err(format!(
+            "remote compare failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        )
+        .into());
+    }
+
+    let mut results = HashMap::new();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for line in stdout.lines() {
+        if let Some((path, exists)) = line.split_once('\t') {
+            results.insert(path.to_string(), exists == "1");
+        }
+    }
+
+    Ok(results)
 }
 
 #[derive(Clone, Copy)]
