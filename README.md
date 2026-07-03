@@ -130,6 +130,26 @@ nix develop
 cargo run -- plan
 ```
 
+## Connection profiles
+
+Private connection profiles can be stored locally under `connections/`:
+
+```toml
+user = "root"
+host = "example.com"
+port = 2222
+base = "/root"
+```
+
+Real `connections/*.toml` files are ignored by Git. Only `connections/example.toml` is tracked.
+
+Use them with:
+
+```bash
+cargo run -- rsync-plan --connection vps
+cargo run -- compare --connection vps
+```
+
 ## Compare migration status
 
 From the source/client container, compare local app data paths with the target/server container:
