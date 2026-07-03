@@ -2,8 +2,10 @@
 name = "cloudflared"
 
 [install]
-method = "system-package"
+method = "binary-url"
 package = "cloudflared"
+url = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
+target = "/usr/local/bin/cloudflared"
 
 [dirs]
 paths = [

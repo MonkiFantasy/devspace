@@ -54,3 +54,20 @@ paths = ["/root/playground/dev-workspace/"]
 target = "dev-workspace/"
 exclude = ["target/"]
 ```
+
+
+## Install method: binary-url
+
+Use `binary-url` for tools installed by downloading a standalone binary:
+
+```toml
+[install]
+method = "binary-url"
+package = "cloudflared"
+url = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
+target = "/usr/local/bin/cloudflared"
+```
+
+`install-plan` prints a command that creates the target directory, downloads the binary, and marks it executable.
+
+This is architecture-specific. Use the URL that matches the target system, for example amd64 vs arm64.

@@ -68,6 +68,7 @@ struct InstallInfo {
     package: String,
     version: Option<String>,
     repo: Option<String>,
+    url: Option<String>,
     target: Option<String>,
     build: Option<String>,
 }
@@ -270,6 +271,13 @@ fn install_command(app: &AppProfile) -> Option<String> {
                 None => Some(clone_or_pull),
             }
         }
+        "binary-url" => {
+            let url = app.install.url.as_ref()?;
+            let target = app.install.target.as_deref()?;
+            Some(format!(
+                "install -d $(dirname {target}) && curl -L {url} -o {target} && chmod +x {target}"
+            ))
+        }
         "system-package" | "none" => None,
         _ => None,
     }
@@ -280,6 +288,11 @@ fn install_subject(app: &AppProfile) -> String {
         "git" => app
             .install
             .repo
+            .clone()
+            .unwrap_or_else(|| app.install.package.clone()),
+        "binary-url" => app
+            .install
+            .url
             .clone()
             .unwrap_or_else(|| app.install.package.clone()),
         _ => app.install.package.clone(),
@@ -301,6 +314,10 @@ fn print_app_plan(path: &str, app: &AppProfile) {
         "git" => match install_command(app) {
             Some(command) => println!("    install: {command}"),
             None => println!("    install: git config incomplete"),
+        },
+        "binary-url" => match install_command(app) {
+            Some(command) => println!("    install: {command}"),
+            None => println!("    install: binary-url config incomplete"),
         },
         "system-package" => {
             println!(
