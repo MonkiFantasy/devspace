@@ -12,6 +12,17 @@ version = "0.20.2"
 paths = [
   "~/.hapi",
 ]
+target = ".hapi/"
+exclude = [
+	"logs/",
+	"runtime/",
+	"tmp/",
+	"tunwg",
+	"runner.state.json",
+	"runner.state.json.lock",
+	"hapi.db",
+	"hapi.db-*"
+]
 
 [services]
 systemd = [

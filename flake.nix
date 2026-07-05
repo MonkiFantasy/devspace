@@ -27,7 +27,7 @@
             starship
             nixpkgs-fmt
             # cloudflared can be enabled after checking package availability on the target VPS.
-            # cloudflared
+            cloudflared
           ];
 
           shellHook = ''

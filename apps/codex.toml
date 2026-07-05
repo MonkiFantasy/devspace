@@ -15,6 +15,38 @@ version = "0.142.5"
 paths = [
   "~/.codex",
 ]
+target = ".codex/"
+exclude = [
+    # SQLite 临时文件（WAL 模式，只传主库即可）
+    "*.sqlite-shm",
+    "*.sqlite-wal",
+    
+    # 临时文件目录
+	".tmp/",
+    "tmp/",
+    "tmp/**",
+    
+    # 自动生成的标识文件
+    "installation_id",
+    "version.json",
+    
+    # Shell 环境快照（新环境自动重新捕获）
+    "shell_snapshots/",
+    "shell_snapshots/**",
+    
+    # 运行日志（不需要保留历史日志时排除）
+    "log/",
+    "log/**",
+    "logs_2.sqlite",
+    
+    # 平台相关二进制文件
+    "amp-bridge",
+    "app-server-daemon",
+    
+    # 命令历史（可选，不需要历史命令时排除）
+    "history.jsonl",
+]
+
 
 # Optional fields can be added later, for example:
 # sensitive = true
